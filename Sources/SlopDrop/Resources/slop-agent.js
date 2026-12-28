@@ -48,6 +48,7 @@
     faces: 'data-sd-faces', // slop reply-bar faces as "<position>-<dim|gray>" tokens
     thread: 'data-sd-thread', // dim|gray: mute the reply count, because every replier is slop
     cut: 'data-sd-cut', // card: "fit" (short), "open" (shown in full), or a generated cut id
+    own: 'data-sd-own', // the message is already a card of its own, so it gets no frame from us
   };
   // Fold geometry. The chip is CHIP_LINE tall. A folded message shows exactly
   // its first line: the line box, grown only by taller things on it, so plain
@@ -72,6 +73,14 @@
   // glass already; Fold and Hide show no body to card.
   const CARD_HOSTS = ['dim', 'monochrome', 'outline'];
   const CARDED = `:is(${CARD_HOSTS.map(S).join(', ')})`;
+  // An app can post a message that is one Slack card (Block Kit's container).
+  // That one keeps its own frame, and a frame around it would be a card in a
+  // card. Cut short, it's closed with a copy of its bottom edge, CARD_CAP tall.
+  const OWN = `${CARDED}[${A.own}]`;
+  const FRAMED = `${CARDED}:not([${A.own}])`;
+  const CARD_CAP = 12;
+  // Smaller radii are code blocks and thumbnails, not cards.
+  const OWN_MIN_RADIUS = 8;
   const CARD_LINE = 22;
   const CARD_LINES = 5;
   // Never cut off less than this; "Show more" for one line is a cheat.
@@ -84,6 +93,8 @@
   const LINK_LINE = 20;
   const LINK_GAP = 4;
   const LINK_ROOM = LINK_GAP + LINK_LINE + 10;
+  // Under a message's own card: the link, with the same gap above and below.
+  const OWN_LINK_ROOM = LINK_GAP + LINK_LINE + LINK_GAP;
   const LINK_CHEVRON = 20;
   const LINK_FONT = '700 13px Slack-Lato, Slack-Fractions, appleLogo, sans-serif';
   const CARD_BOTTOM = `
@@ -228,6 +239,7 @@
     // A message with no recognisable body still gets a chip, on its own line.
     const bare = CHIP_HOSTS.map((id) => `${S(id)}${NO_BODY} ${RIGHT}::after`).join(', ');
     const hot = `${S('accordion')}[${A.hot}] ${FIRST_BODY}::before, ${S('accordion')}[${A.hot}]${NO_BODY} ${RIGHT}::after`;
+    const cardEnds = (row) => `${row} ${RIGHT}::before, ${row} ${RIGHT}::after`;
     return `
       :root {
         --sd-glass-top: rgba(255,255,255,.46); --sd-glass-bottom: rgba(250,250,252,.3);
@@ -251,29 +263,32 @@
       /* The card, drawn on Slack's own body parts (see CARD_HOSTS). Never set
          box-sizing here: Slack inherits it from the root, so a value on a body
          part resizes every button and menu inside the message. */
-      ${CARDED} ${RIGHT} > ${BODY} {
+      ${FRAMED} ${RIGHT} > ${BODY} {
         border-inline: 1px solid var(--sd-card-edge);
         padding-inline: ${CARD_PAD}px !important; padding-block: 0 !important;
         margin-block: 0 !important; max-width: none !important;
       }
-      ${CARDED} ${RIGHT} > ${BODY} ~ ${BODY} { padding-top: 6px !important; }
-      ${CARDED} ${FIRST_BODY} {
+      ${FRAMED} ${RIGHT} > ${BODY} ~ ${BODY} { padding-top: 6px !important; }
+      ${FRAMED} ${FIRST_BODY} {
         border-top: 1px solid var(--sd-card-edge);
         border-start-start-radius: 12px; border-start-end-radius: 12px;
         padding-top: 10px !important; margin-top: 4px !important;
       }
-      ${CARDED} ${LAST_BODY} { ${CARD_BOTTOM} }
-      ${CARDED}[${A.cut}="open"] ${LAST_BODY} { position: relative; padding-bottom: ${LINK_ROOM}px !important; }
+      ${FRAMED} ${LAST_BODY} { ${CARD_BOTTOM} }
+      ${FRAMED}[${A.cut}="open"] ${LAST_BODY} { position: relative; padding-bottom: ${LINK_ROOM}px !important; }
       ${CARDED}[${A.cut}="open"] ${LAST_BODY}::after {
         ${LINK} content: 'Show less'; left: ${CARD_PAD}px; bottom: 10px; background-image: var(--sd-less);
       }
-      ${CARDED}[${A.hot}="more"] ${RIGHT} > ${BODY} { cursor: pointer; }
+      ${OWN}[${A.cut}="open"] ${LAST_BODY} { position: relative; padding-bottom: ${OWN_LINK_ROOM}px !important; }
+      ${OWN}[${A.cut}="open"] ${LAST_BODY}::after { left: 0; bottom: ${LINK_GAP}px; }
+      ${CARDED}[${A.hot}="more"] { cursor: pointer; }
       ${CARDED}[${A.hot}="more"] ${RIGHT} > ${BODY}::after { text-decoration: underline; }
-      /* A collapsed card's link is the column's own ::after, outside the cut
-         (see cutId), so it fades with the message explicitly. */
-      ${S('dim')}[${A.cut}] ${RIGHT}::after { ${MUTE.dim} ${MUTE.transition} }
-      ${S('monochrome')}[${A.cut}] ${RIGHT}::after { ${MUTE.gray} ${MUTE.transition} }
-      ${CARDED}[${A.cut}]:hover ${RIGHT}::after { ${MUTE.restore} }
+      /* A collapsed card's link and cap are the column's own ::after and
+         ::before, outside the cut (see cutId), so they fade with the message
+         explicitly. (:is() can't hold pseudo-elements.) */
+      ${cardEnds(`${S('dim')}[${A.cut}]`)} { ${MUTE.dim} ${MUTE.transition} }
+      ${cardEnds(`${S('monochrome')}[${A.cut}]`)} { ${MUTE.gray} ${MUTE.transition} }
+      ${cardEnds(`${CARDED}[${A.cut}]:hover`)} { ${MUTE.restore} }
       ${CARDED}[${A.hot}="more"] ${RIGHT}::after { text-decoration: underline; }
       ${lead}, ${bare}, ${S('blur')}::before { ${CHIP} }
       ${lead} { content: var(--sd-chip-text, ''); display: block; width: fit-content; margin: 2px 0 6px; }
@@ -631,6 +646,7 @@
     row.removeAttribute(A.lift);
     row.removeAttribute(A.fit);
     row.removeAttribute(A.cut);
+    row.removeAttribute(A.own);
     if (keepThread) return;
     row.removeAttribute(A.faces);
     row.removeAttribute(A.thread);
@@ -673,7 +689,10 @@
     const open = rule.style === 'accordion' && opened.has(m.ts);
     // A cut is measured in one style's layout (Tag adds a line), and only
     // cards have one, so it goes with the style.
-    if (row.getAttribute(A.style) !== rule.style) row.removeAttribute(A.cut);
+    if (row.getAttribute(A.style) !== rule.style) {
+      row.removeAttribute(A.cut);
+      row.removeAttribute(A.own);
+    }
     setAttr(row, A.style, rule.style);
     setAttr(row, A.rule, rule.id);
     setAttr(row, A.chip, chipId(chipFor(rule, m, open)));
@@ -923,8 +942,8 @@
   // "Show more" under it. Each cut is measured once and kept in generated
   // CSS keyed by data-sd-cut, like chips, so Slack's nodes stay untouched.
   const expanded = new Set();
-  const cutIds = new Map(); // "index:height:top:left" → id
-  const cutsById = new Map(); // id → { index, height, top, left }
+  const cutIds = new Map(); // JSON of the cut → id
+  const cutsById = new Map(); // id → { index, height, top, left, cap }
 
   /// The cut part ends at its last whole line and clips exactly at its
   /// content edge, so its padding stays clear for the link. The link is the
@@ -932,7 +951,7 @@
   /// the cut part would be cut off with it (Grayscale's filter makes the part
   /// its containing block).
   function cutId(cut) {
-    const key = `${cut.index}:${cut.height}:${cut.top}:${cut.left}`;
+    const key = JSON.stringify(cut);
     let id = cutIds.get(key);
     if (id) return id;
     id = `c${cutIds.size + 1}`;
@@ -944,10 +963,21 @@
       el.id = 'sd-cuts';
       (document.head || ROOT).appendChild(el);
     }
-    const row = `${CARDED}[${A.cut}="${id}"][${A.cut}="${id}"]`;
+    const row = `${cut.cap ? OWN : FRAMED}[${A.cut}="${id}"][${A.cut}="${id}"]`;
     const part = `${row} ${RIGHT} > :nth-child(${cut.index})`;
-    for (const rule of [
+    const ending = cut.cap ? [
+      `${part} { margin-bottom: ${CARD_CAP + OWN_LINK_ROOM}px !important; max-height: ${cut.height}px; overflow: clip; }`,
+      `${row} ${RIGHT}::before {
+        content: ''; position: absolute; box-sizing: border-box; pointer-events: none; height: ${CARD_CAP}px;
+        top: ${cut.cap.top}px; left: ${cut.cap.left}px; right: ${cut.cap.right}px;
+        border: 1px solid var(--dt_color-otl-ter, var(--sd-card-edge)); border-top: 0;
+        border-radius: 0 0 ${CARD_CAP}px ${CARD_CAP}px; background: var(--dt_color-base-pry);
+      }`,
+    ] : [
       `${part} { ${CARD_BOTTOM} padding-bottom: ${LINK_ROOM}px !important; max-height: ${cut.height}px; overflow: clip; overflow-clip-margin: content-box; }`,
+    ];
+    for (const rule of [
+      ...ending,
       `${part} ~ ${BODY} { display: none !important; }`,
       `${row} ${RIGHT}::after { ${LINK} content: 'Show more'; top: ${cut.top}px; left: ${cut.left}px; background-image: var(--sd-more); }`,
     ]) {
@@ -965,20 +995,54 @@
       top: r.top + inset,
       bottom: r.bottom - parseFloat(s.borderBottomWidth) - parseFloat(s.paddingBottom),
       left: r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft),
+      right: r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight),
     };
   }
 
+  /// The children that take up room. Slack has display: contents wrappers,
+  /// which have no box of their own; their children stand in for them.
+  function shownChildren(el) {
+    return [...el.children].flatMap((c) => {
+      if (c.getBoundingClientRect().height > 0) return [c];
+      return getComputedStyle(c).display === 'contents' ? shownChildren(c) : [];
+    });
+  }
+
+  /// The one card a message consists of, or null. Slack's class names for it
+  /// are generated, so it's known by its shape: the only thing in the body,
+  /// as wide as the body, with a border all round and a card's corners.
+  function ownCard(row) {
+    // Slack leaves empty body parts behind; they hold no line of anything.
+    const parts = [...row.querySelectorAll(`${RIGHT} > ${BODY}`)].filter((p) => {
+      const box = contentBox(p);
+      return box.bottom - box.top >= CARD_LINE;
+    });
+    if (parts.length !== 1) return null;
+    const { left, right } = contentBox(parts[0]);
+    for (let el = parts[0]; ;) {
+      const shown = shownChildren(el);
+      if (shown.length !== 1) return null;
+      el = shown[0];
+      const s = getComputedStyle(el);
+      const edges = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
+      if (edges.some((w) => !(parseFloat(w) > 0)) || parseFloat(s.borderTopLeftRadius) < OWN_MIN_RADIUS) continue;
+      const r = el.getBoundingClientRect();
+      return Math.abs(r.left - left) <= 1 && Math.abs(r.right - right) <= 1 ? el : null;
+    }
+  }
+
   /// Where a card's cut goes, measured at its natural height; null when it
-  /// fits in CARD_LINES lines or would hide less than CARD_MIN_HIDDEN.
-  function measureCut(row) {
+  /// fits in CARD_LINES lines or would hide less than CARD_MIN_HIDDEN. `own`
+  /// is the message's own card, if it is one.
+  function measureCut(row, own) {
     const right = row.querySelector(RIGHT);
     const origin = right?.offsetParent;
     if (!origin) return null;
     const children = [...right.children];
     const parts = children.filter((c) => c.matches(BODY));
     if (!parts.length) return null;
-    const limit = contentBox(parts[0]).top + CARD_LINES * CARD_LINE;
-    if (contentBox(parts[parts.length - 1]).bottom - limit < CARD_MIN_HIDDEN) return null;
+    const limit = contentBox(own || parts[0]).top + CARD_LINES * CARD_LINE;
+    if (contentBox(own || parts[parts.length - 1]).bottom - limit < CARD_MIN_HIDDEN) return null;
     let i = parts.findIndex((p) => contentBox(p).bottom > limit);
     if (i < 0) return null;
     let box = contentBox(parts[i]);
@@ -1001,6 +1065,20 @@
     }
     px = Math.max(CARD_LINE, Math.ceil(px));
     const o = origin.getBoundingClientRect();
+    if (own) {
+      // The cap has to meet the card's sides exactly, so it isn't rounded.
+      const exact = (n) => Number(n.toFixed(2));
+      const c = own.getBoundingClientRect();
+      const top = box.top + px - o.top - origin.clientTop;
+      const left = c.left - o.left - origin.clientLeft;
+      return {
+        index: children.indexOf(parts[i]) + 1,
+        height: box.inset + px,
+        top: Math.round(top + CARD_CAP + LINK_GAP),
+        left: Math.round(left),
+        cap: { top: exact(top), left: exact(left), right: exact(o.left + origin.clientLeft + origin.clientWidth - c.right) },
+      };
+    }
     return {
       index: children.indexOf(parts[i]) + 1,
       // The whole border box: top edge, px of content, link room, bottom edge.
@@ -1019,7 +1097,12 @@
     const todo = force ? rows : rows.filter((row) => (row.getAttribute(A.cut) || 'fit') === 'fit');
     if (!todo.length) return;
     for (const row of todo) if (cutsById.has(row.getAttribute(A.cut))) row.removeAttribute(A.cut);
-    const found = todo.map(measureCut); // reads
+    const own = todo.map(ownCard); // reads
+    todo.forEach((row, i) => { // writes; the frame goes before the cut is measured
+      if (own[i]) setAttr(row, A.own, 'card');
+      else if (row.hasAttribute(A.own)) row.removeAttribute(A.own);
+    });
+    const found = todo.map((row, i) => measureCut(row, own[i])); // reads
     todo.forEach((row, i) => { // writes
       const ts = row.querySelector(MSG)?.getAttribute('data-msg-ts') || '';
       const cut = found[i];
@@ -1044,8 +1127,9 @@
       const last = [...right.children].filter((c) => c.matches(BODY)).pop();
       if (!last) return null;
       const r = last.getBoundingClientRect();
-      left = r.left + last.clientLeft + CARD_PAD;
-      top = r.bottom - 1 - 10 - LINK_LINE;
+      const own = row.hasAttribute(A.own);
+      left = own ? r.left : r.left + last.clientLeft + CARD_PAD;
+      top = own ? r.bottom - LINK_GAP - LINK_LINE : r.bottom - 1 - 10 - LINK_LINE;
     } else {
       const cut = cutsById.get(value);
       const origin = right.offsetParent;
