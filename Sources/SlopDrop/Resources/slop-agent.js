@@ -671,14 +671,15 @@
       return { row, rule: null, folded: false };
     }
     const open = rule.style === 'accordion' && opened.has(m.ts);
+    // A cut is measured in one style's layout (Tag adds a line), and only
+    // cards have one, so it goes with the style.
+    if (row.getAttribute(A.style) !== rule.style) row.removeAttribute(A.cut);
     setAttr(row, A.style, rule.style);
     setAttr(row, A.rule, rule.id);
     setAttr(row, A.chip, chipId(chipFor(rule, m, open)));
     if (open) setAttr(row, A.open, '');
     else if (row.hasAttribute(A.open)) row.removeAttribute(A.open);
-    const carded = CARD_HOSTS.includes(rule.style);
-    if (!carded && row.hasAttribute(A.cut)) row.removeAttribute(A.cut);
-    return { row, rule, folded: rule.style === 'accordion' && !open, carded };
+    return { row, rule, folded: rule.style === 'accordion' && !open, carded: CARD_HOSTS.includes(rule.style) };
   }
 
   // ----------------------------------------------------------- thread faces
