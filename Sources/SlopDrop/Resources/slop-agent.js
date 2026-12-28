@@ -248,9 +248,11 @@
         --sd-chip-solid: rgba(48,50,56,.92);
         --sd-card-edge: rgba(121,124,129,.3); --sd-link: rgb(43,165,206);
       }
-      /* The card, drawn on Slack's own body parts (see CARD_HOSTS). */
+      /* The card, drawn on Slack's own body parts (see CARD_HOSTS). Never set
+         box-sizing here: Slack inherits it from the root, so a value on a body
+         part resizes every button and menu inside the message. */
       ${CARDED} ${RIGHT} > ${BODY} {
-        border-inline: 1px solid var(--sd-card-edge); box-sizing: content-box;
+        border-inline: 1px solid var(--sd-card-edge);
         padding-inline: ${CARD_PAD}px !important; padding-block: 0 !important;
         margin-block: 0 !important; max-width: none !important;
       }
@@ -920,8 +922,8 @@
   // "Show more" under it. Each cut is measured once and kept in generated
   // CSS keyed by data-sd-cut, like chips, so Slack's nodes stay untouched.
   const expanded = new Set();
-  const cutIds = new Map(); // "index:px:top:left" → id
-  const cutsById = new Map(); // id → { index, px, top, left }
+  const cutIds = new Map(); // "index:height:top:left" → id
+  const cutsById = new Map(); // id → { index, height, top, left }
 
   /// The cut part ends at its last whole line and clips exactly at its
   /// content edge, so its padding stays clear for the link. The link is the
@@ -929,7 +931,7 @@
   /// the cut part would be cut off with it (Grayscale's filter makes the part
   /// its containing block).
   function cutId(cut) {
-    const key = `${cut.index}:${cut.px}:${cut.top}:${cut.left}`;
+    const key = `${cut.index}:${cut.height}:${cut.top}:${cut.left}`;
     let id = cutIds.get(key);
     if (id) return id;
     id = `c${cutIds.size + 1}`;
@@ -944,7 +946,7 @@
     const row = `${CARDED}[${A.cut}="${id}"][${A.cut}="${id}"]`;
     const part = `${row} ${RIGHT} > :nth-child(${cut.index})`;
     for (const rule of [
-      `${part} { ${CARD_BOTTOM} padding-bottom: ${LINK_ROOM}px !important; max-height: ${cut.px}px; overflow: clip; overflow-clip-margin: content-box; }`,
+      `${part} { ${CARD_BOTTOM} padding-bottom: ${LINK_ROOM}px !important; max-height: ${cut.height}px; overflow: clip; overflow-clip-margin: content-box; }`,
       `${part} ~ ${BODY} { display: none !important; }`,
       `${row} ${RIGHT}::after { ${LINK} content: 'Show more'; top: ${cut.top}px; left: ${cut.left}px; background-image: var(--sd-more); }`,
     ]) {
@@ -956,8 +958,10 @@
   function contentBox(el) {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
+    const inset = parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop);
     return {
-      top: r.top + parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop),
+      inset,
+      top: r.top + inset,
       bottom: r.bottom - parseFloat(s.borderBottomWidth) - parseFloat(s.paddingBottom),
       left: r.left + parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft),
     };
@@ -998,7 +1002,8 @@
     const o = origin.getBoundingClientRect();
     return {
       index: children.indexOf(parts[i]) + 1,
-      px,
+      // The whole border box: top edge, px of content, link room, bottom edge.
+      height: box.inset + px + LINK_ROOM + 1,
       top: Math.round(box.top + px + LINK_GAP - o.top - origin.clientTop),
       left: Math.round(box.left - o.left - origin.clientLeft),
     };
