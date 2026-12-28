@@ -261,8 +261,11 @@ The cut lands on the last whole line, and only when it hides at least two more,
 so it never trades one line for a link; **Show less** folds it back. Both toggle
 on a click, never on a drag, and the choice sticks while you scroll. The card is
 drawn with CSS on Slack's own body parts, and each cut is measured once per row
-and kept in generated CSS (`sd-cuts`), so Slack's nodes stay untouched. Frost is
-already a card of glass, and Fold already shows a single line.
+and kept in generated CSS (`sd-cuts`), so Slack's nodes stay untouched. A
+message that is already one full-width Slack card, like a ticket posted by a
+support app, keeps its own frame instead of getting a second one around it; cut
+short, it is closed with the same bottom edge, and the link sits under it. Frost
+is already a card of glass, and Fold already shows a single line.
 
 Thread previews follow the people in them. Dim and Grayscale mute the message
 itself, not the thread preview under it. And in every thread preview — under
