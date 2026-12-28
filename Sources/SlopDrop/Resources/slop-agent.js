@@ -14,7 +14,7 @@
 // Adding a style = add an entry to STYLES below. The app reads the registry at
 // runtime, so nothing on the Swift side has to change.
 (() => {
-  const VERSION = 25;
+  const VERSION = 26;
   const previous = window.__slop;
   if ((previous?.version ?? 0) >= VERSION) return;
 
